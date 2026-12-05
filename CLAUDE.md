@@ -25,8 +25,14 @@ This directory contains downloaded and extracted npm packages for analysis. Pack
 ├── tencent-weixin-openclaw-weixin-2.4.6/        # Extracted package
 ├── tencent-weixin-openclaw-weixin-2.4.6.tgz
 │
-├── tencent-weixin-openclaw-weixin-2.4.9/        # Extracted package (latest)
+├── tencent-weixin-openclaw-weixin-2.4.9/        # Extracted package
 ├── tencent-weixin-openclaw-weixin-2.4.9.tgz
+│
+├── tencent-weixin-openclaw-weixin-2.4.10/       # Extracted package (latest stable)
+├── tencent-weixin-openclaw-weixin-2.4.10.tgz
+│
+├── tencent-weixin-openclaw-weixin-3.0.0-beta-1/ # Extracted package (beta dist-tag)
+├── tencent-weixin-openclaw-weixin-3.0.0-beta-1.tgz
 │
 ├── tencent-weixin-openclaw-weixin-cli-1.0.2/   # CLI installer package (old)
 ├── tencent-weixin-openclaw-weixin-cli-1.0.2.tgz
@@ -40,10 +46,11 @@ This directory contains downloaded and extracted npm packages for analysis. Pack
 
 - **npm registry name**: `@tencent-weixin/openclaw-weixin`
 - **Purpose**: OpenClaw framework channel plugin — adapts WeChat's private protocol to OpenClaw's standard HTTP JSON API
-- **Versions present**: 1.0.2 (old), 2.1.1, 2.4.2, 2.4.4, 2.4.6, **2.4.9 (latest)**
-- **Registry history** (as of 2026-09-18): 1.0.0, 1.0.1, 1.0.2, 1.0.3, 2.0.1, 2.1.1–2.1.10, 2.3.1, 2.4.1–2.4.6, 2.4.7, 2.4.8, 2.4.9-beta.0, 2.4.9. Repo skips 2.4.7/2.4.8/beta — see [v2.4.6→v2.4.9 comparison](.sdlc/docs/v2.4.6-v2.4.9-comparison.md) for what changed across them.
+- **Versions present**: 1.0.2 (old), 2.1.1, 2.4.2, 2.4.4, 2.4.6, 2.4.9, **2.4.10 (latest stable)**, **3.0.0-beta-1 (beta)**
+- **Registry history** (as of 2026-12-05): 1.0.0, 1.0.1, 1.0.2, 1.0.3, 2.0.1, 2.1.1–2.1.10, 2.3.1, 2.4.1–2.4.6, 2.4.7, 2.4.8, 2.4.9-beta.0, 2.4.9, 2.4.10, 3.0.0-beta-0, 3.0.0-beta-1. Dist-tags: `latest`=2.4.10, `beta`=3.0.0-beta-1, `legacy`=1.0.3. See [v2.4.6→v2.4.9](.sdlc/docs/v2.4.6-v2.4.9-comparison.md) and [v2.4.9→v2.4.10→v3.0.0-beta-1](.sdlc/docs/v2.4.9-v2.4.10-v3.0.0-beta-1-comparison.md).
+- **Official git repo**: https://github.com/Tencent/openclaw-weixin (tags `v2.4.2`…`v3.0.0-beta-1`).
 
-The `2.4.9/` directory is the primary analysis target. Key files:
+2.4.10 is wire-identical to 2.4.9 (host-SDK compat only). The `3.0.0-beta-1/` directory is the primary analysis target for new protocol work (PIN verify, real-name bind, inbound journal/batching). Key files:
 - `index.ts` — plugin entry point
 - `src/channel.ts` — ChannelPlugin interface implementation
 - `src/api/` — HTTP communication layer
@@ -59,7 +66,7 @@ The `2.4.9/` directory is the primary analysis target. Key files:
 
 - **npm registry name**: `@tencent-weixin/openclaw-weixin-cli`
 - **Purpose**: Lightweight installer CLI (`weixin-installer` binary)
-- **Versions present**: 1.0.2 (old), **2.1.4 (latest)**
+- **Versions present**: 1.0.2 (old), **2.1.4 (latest; unchanged as of 2026-12-05)**
 - Since 2.1.4: version-aware install — detects host `openclaw --version`, picks a compatible plugin dist-tag via
   `lib/compat.mjs`'s `COMPAT_MATRIX` (plugin v1 → OpenClaw `>=2026.3.0 <2026.3.22`; plugin v2 → `>=2026.3.22`), and
   patches two known host bugs with targeted, version-gated symlinks (jiti resolution on 2026.3.22–23; plugin
@@ -104,6 +111,9 @@ Key architectural concepts:
 - **Quote reconstruction** (since 2.4.9-beta.0): newer WeChat clients send ID-only quotes (`svr_id` + optional `partial_text` sub-range) instead of inline content. `src/messaging/quote-store.ts` is a SQLite-backed (`node:sqlite`, requires **Node ≥22.13.0**), per-account/per-conversation cache at `<stateDir>/openclaw-weixin/ref-messages.sqlite` that stores recent inbound/outbound message bodies + media paths so quotes can be resolved on lookup. Configurable via new `channels["openclaw-weixin"].quoteCache` block (`enabled`, `retentionDays`, `maxMessagesPerAccount`, `mediaRetentionDays`, `maxMediaBytesPerAccount`, `maxSingleMediaBytes`). Degrades to disabled (no in-memory fallback) if `node:sqlite` is unavailable; cache failures never block message delivery. `src/messaging/partial-quote.ts` resolves highlighted sub-ranges of a quoted message via `partial_text`.
 - **Lossless uint64 message IDs** (since 2.4.9-beta.0): `parseWeixinApiJson` in `src/api/api.ts` quotes `message_id`/`msg_id`/`svr_id` before `JSON.parse`, so large message IDs survive as strings instead of losing precision as JS numbers. `api/types.ts` `message_id` changed `number` → `string`.
 - **2026.9.x dispatch compat fix** (2.4.9): `src/messaging/dispatch-options.ts`'s `withPublishedModelRuntime()` wraps `dispatchReplyFromConfig` calls with `usePublishedModelRuntime: true` — OpenClaw 2026.9.x was rejecting the legacy dispatch path and dropping inbound messages (`PreparedModelCatalogConfigReplacedError`, #311/#312).
+- **Phone-PIN bind check** (2.3.1 flow, mandatory soon per 3.0.0-beta notes): any `get_qrcode_status` status containing `need_verifycode` (incl. `confirmed_but_need_verifycode` since 3.0.0-beta) → prompt for the digits on the phone and re-poll with `&verify_code=`; `verify_code_blocked` → refresh the QR. `verifyPin=true` sends `bot_spam_business_data` = base64(`{"verify_pin":1}`) in the `get_bot_qrcode` POST body to force it.
+- **Real-name bind** (3.0.0-beta, off by default): binding someone else's bot first gets a `bot_spam_ticket` from `https://weixin110.qq.com/security/acct/botrealnameverifycgi` (`step=get_auth_url` / `query_auth_result`) and passes it in the `get_bot_qrcode` body.
+- **routeTag**: `SKRouteTag` header; since 3.0.0-beta also `_cradle_hostname=g<routeTag>` on every API URL.
 - **CLI metadata registration mode**: `index.ts` skips `assertHostCompatibility` when `api.registrationMode === "cli-metadata"`, so metadata-introspection tooling doesn't hard-fail against a non-running host.
 
 ## Version Comparison
